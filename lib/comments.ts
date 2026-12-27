@@ -130,11 +130,13 @@ function decorateComment(node: Node, comment: ParsedComment, lines: Lines) {
     throw new Error("Comment location overlaps with node location");
   }
 
-  if (precedingNode) {
+  // A comment between the text and an expression of a template literal is inside
+  // ${}. It can only belong to the expression, or else it would become text.
+  if (precedingNode && !n.TemplateElement.check(precedingNode)) {
     comment.precedingNode = precedingNode;
   }
 
-  if (followingNode) {
+  if (followingNode && !n.TemplateElement.check(followingNode)) {
     comment.followingNode = followingNode;
   }
 }

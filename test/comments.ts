@@ -1664,6 +1664,22 @@ function runTestsForParser(parserId: any) {
     });
   });
 
+  pit("keeps comments inside the ${} of template literals", function () {
+    [
+      ["x = `a ${ // b\n  b} c`;", "x = `a ${// b\nb} c`;"],
+      ["x = `${a}${ // b\n  b}`;", "x = `${a}${// b\nb}`;"],
+      ["x = `a ${b // b\n} c`;", "x = `a ${// b\nb} c`;"],
+      ["x = `a ${/* 1 */ b /* 2 */} c`;", "x = `a ${/* 1 */ b /* 2 */} c`;"],
+      ["x = `${a /* a */}${b}`;", "x = `${a /* a */}${b}`;"],
+    ].forEach(function ([code, expected]) {
+      const ast = recast.parse(code, { parser });
+      assert.strictEqual(
+        recast.prettyPrint(ast, { lineTerminator: "\n" }).code,
+        expected,
+      );
+    });
+  });
+
   // These parentheses belong to the enclosing node and don't wrap the next one.
   const casesBeforeOtherParens = [
     ["function f /* f */ (a) {}", "function f /* f */(a) {}"],

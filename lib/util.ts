@@ -1,4 +1,3 @@
-import invariant from "tiny-invariant";
 import * as types from "ast-types";
 const n = types.namedTypes;
 import sourceMap from "source-map-js";
@@ -376,59 +375,24 @@ function fixTemplateLiteral(node: any, lines: Lines) {
     return;
   }
 
-  // node.loc is not present when using export default with a template literal
-  if (node.loc) {
-    // First we need to exclude the opening ` from the .loc of the first
-    // quasi element, in case the parser accidentally decided to include it.
-    const afterLeftBackTickPos = copyPos(node.loc.start);
-    invariant(lines.charAt(afterLeftBackTickPos) === "`");
-    invariant(lines.nextPos(afterLeftBackTickPos));
-    const firstQuasi = node.quasis[0];
-    if (comparePos(firstQuasi.loc.start, afterLeftBackTickPos) < 0) {
-      firstQuasi.loc.start = afterLeftBackTickPos;
-    }
-
-    // Next we need to exclude the closing ` from the .loc of the last quasi
-    // element, in case the parser accidentally decided to include it.
-    const rightBackTickPos = copyPos(node.loc.end);
-    invariant(lines.prevPos(rightBackTickPos));
-    invariant(lines.charAt(rightBackTickPos) === "`");
-    const lastQuasi = node.quasis[node.quasis.length - 1];
-    if (comparePos(rightBackTickPos, lastQuasi.loc.end) < 0) {
-      lastQuasi.loc.end = rightBackTickPos;
-    }
+  // Some parsers accidentally include the delimiters around the text of every
+  // quasi in its .loc: ` or } before the text, and ${ or ` after it. The .loc of
+  // the first quasi tells whether they do. Searching for the delimiters from the
+  // expressions would have to skip any comments and parentheses in between.
+  // Note: node.loc is null if this template literal is exported as default and
+  // has already been fixed.
+  if (!node.loc || comparePos(node.quasis[0].loc.start, node.loc.start) !== 0) {
+    return;
   }
 
-  // Now we need to exclude ${ and } characters from the .loc's of all
-  // quasi elements, since some parsers accidentally include them.
-  node.expressions.forEach(function (expr: Printable, i: number) {
-    // Rewind from expr.loc.start over any whitespace and the ${ that
-    // precedes the expression. The position of the $ should be the same
-    // as the .loc.end of the preceding quasi element, but some parsers
-    // accidentally include the ${ in the .loc of the quasi element.
-    const dollarCurlyPos = lines.skipSpaces(expr.loc!.start, true, false)!;
-    if (
-      lines.prevPos(dollarCurlyPos) &&
-      lines.charAt(dollarCurlyPos) === "{" &&
-      lines.prevPos(dollarCurlyPos) &&
-      lines.charAt(dollarCurlyPos) === "$"
-    ) {
-      const quasiBefore = node.quasis[i];
-      if (comparePos(dollarCurlyPos, quasiBefore.loc.end) < 0) {
-        quasiBefore.loc.end = dollarCurlyPos;
-      }
-    }
+  node.quasis.forEach(function ({ loc }: any) {
+    loc.start = copyPos(loc.start);
+    lines.nextPos(loc.start);
 
-    // Likewise, some parsers accidentally include the } that follows
-    // the expression in the .loc of the following quasi element.
-    const rightCurlyPos = lines.skipSpaces(expr.loc!.end, false, false)!;
-    if (lines.charAt(rightCurlyPos) === "}") {
-      invariant(lines.nextPos(rightCurlyPos));
-      // Now rightCurlyPos is technically the position just after the }.
-      const quasiAfter = node.quasis[i + 1];
-      if (comparePos(quasiAfter.loc.start, rightCurlyPos) < 0) {
-        quasiAfter.loc.start = rightCurlyPos;
-      }
+    loc.end = copyPos(loc.end);
+    lines.prevPos(loc.end);
+    if (lines.charAt(loc.end) === "{") {
+      lines.prevPos(loc.end);
     }
   });
 }

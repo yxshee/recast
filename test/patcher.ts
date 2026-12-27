@@ -227,6 +227,42 @@ describe("patcher", function () {
     },
   );
 
+  [
+    "../parsers/esprima",
+    "../parsers/acorn",
+    "../parsers/babel",
+    "../parsers/typescript",
+    "../parsers/flow",
+    "flow-parser",
+  ].forEach(function (parserId) {
+    it(
+      "should keep ${} next to edited template text with " + parserId,
+      function () {
+        const parser = require(parserId);
+        for (const [code, expected] of [
+          ["x = `a${(i || j)}b`;", "x = `A${(i || j)}B`;"],
+          ["x = `a${/* i */ i /* i */}b`;", "x = `A${/* i */ i /* i */}B`;"],
+          ["x = `a${ // i\n  i // i\n}b`;", "x = `A${ // i\n  i // i\n}B`;"],
+          ["x = `a${`b${(i)}`}`;", "x = `A${`B${(i)}`}`;"],
+          ["export default `a${(i)}b`;", "export default `A${(i)}B`;"],
+        ]) {
+          const ast = recast.parse(code, { parser });
+          recast.visit(ast, {
+            visitTemplateElement({ node }) {
+              const text = node.value.raw.toUpperCase();
+              node.value = { raw: text, cooked: text };
+              return false;
+            },
+          });
+          assert.strictEqual(
+            recast.print(ast, { lineTerminator: "\n" }).code,
+            expected,
+          );
+        }
+      },
+    );
+  });
+
   it("should not add spaces to the beginnings of lines", function () {
     const twoLineCode = [
       "return", // Because of ASI rules, these two lines will
